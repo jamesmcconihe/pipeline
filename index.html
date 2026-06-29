@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pipeline — A TPM's Job Search, Run as a Program</title>
+<meta name="description" content="James McConihe's job search, managed like the programs he runs. Built by a non-developer with AI tools.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0d1117;          /* deep slate ground */
+    --panel:#141b24;
+    --panel-2:#1b242f;
+    --line:#2a3744;
+    --muted:#7d8c9a;
+    --text:#e6edf3;
+    --signal:#3fb950;       /* live / go */
+    --warn:#d29922;         /* in progress */
+    --cool:#58a6ff;         /* info */
+    --hot:#f85149;          /* stalled / closed */
+    --accent:#39d3bb;       /* the one bright move */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(57,211,187,.07), transparent 60%),
+      var(--ink);
+    color:var(--text);
+    font-family:'Inter',system-ui,sans-serif;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1100px;margin:0 auto;padding:0 24px}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+
+  /* ---- masthead ---- */
+  header{padding:48px 0 28px;border-bottom:1px solid var(--line)}
+  .eyebrow{font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--accent);display:flex;align-items:center;gap:8px}
+  .pulse{width:8px;height:8px;border-radius:50%;background:var(--signal);
+    box-shadow:0 0 0 0 rgba(63,185,80,.6);animation:pulse 2.4s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(63,185,80,.55)}70%{box-shadow:0 0 0 10px rgba(63,185,80,0)}100%{box-shadow:0 0 0 0 rgba(63,185,80,0)}}
+  h1{font-family:'Archivo',sans-serif;font-weight:800;font-size:clamp(34px,6vw,60px);
+    line-height:1.02;letter-spacing:-.02em;margin:14px 0 10px}
+  h1 .thin{color:var(--muted);font-weight:600}
+  .sub{color:var(--muted);max-width:620px;font-size:15px}
+  .sub b{color:var(--text);font-weight:600}
+
+  /* ---- status strip ---- */
+  .strip{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;
+    background:var(--line);border:1px solid var(--line);border-radius:10px;
+    overflow:hidden;margin:28px 0 8px}
+  .stat{background:var(--panel);padding:18px 18px 16px}
+  .stat .n{font-family:'Archivo',sans-serif;font-weight:800;font-size:30px;letter-spacing:-.02em}
+  .stat .l{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--muted);margin-top:4px}
+  @media(max-width:680px){.strip{grid-template-columns:repeat(2,1fr)}}
+
+  /* ---- board ---- */
+  section{padding:40px 0}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;
+    border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:22px;flex-wrap:wrap;gap:10px}
+  .sec-head h2{font-family:'Archivo',sans-serif;font-weight:700;font-size:22px;letter-spacing:-.01em}
+  .sec-head .meta{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted)}
+
+  .cols{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  @media(max-width:880px){.cols{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:520px){.cols{grid-template-columns:1fr}}
+  .col{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:120px;display:flex;flex-direction:column}
+  .col-h{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;
+    align-items:center;gap:8px;font-family:'IBM Plex Mono',monospace;font-size:12px;
+    letter-spacing:.08em;text-transform:uppercase}
+  .dot{width:8px;height:8px;border-radius:2px}
+  .col-h .ct{margin-left:auto;color:var(--muted)}
+  .col-body{padding:10px;display:flex;flex-direction:column;gap:8px;flex:1}
+  .card{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;
+    padding:10px 11px;cursor:grab;transition:border-color .15s,transform .1s}
+  .card:hover{border-color:var(--accent)}
+  .card:active{cursor:grabbing;transform:scale(.99)}
+  .card.drag{opacity:.4}
+  .card .co{font-weight:600;font-size:14px}
+  .card .ro{color:var(--muted);font-size:12.5px;margin-top:1px}
+  .card .row{display:flex;align-items:center;gap:6px;margin-top:8px}
+  .fit{font-family:'IBM Plex Mono',monospace;font-size:11px;padding:1px 6px;border-radius:4px;
+    border:1px solid var(--line)}
+  .fit.hi{color:var(--signal);border-color:rgba(63,185,80,.4)}
+  .fit.mid{color:var(--warn);border-color:rgba(210,153,34,.4)}
+  .fit.lo{color:var(--muted)}
+  .card .x{margin-left:auto;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;
+    border:none;background:none;padding:2px 4px}
+  .card .x:hover{color:var(--hot)}
+  .col.over{border-color:var(--accent);background:#16202b}
+  .empty{color:var(--muted);font-size:12px;font-family:'IBM Plex Mono',monospace;
+    text-align:center;padding:14px 0}
+
+  .addbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  input,select{background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+    border-radius:7px;padding:9px 11px;font-family:'Inter',sans-serif;font-size:13px}
+  input:focus,select:focus{outline:none;border-color:var(--accent)}
+  input.co-in{flex:2;min-width:130px}
+  input.ro-in{flex:2;min-width:130px}
+  select.fit-in{flex:1;min-width:90px}
+  button.add{background:var(--accent);color:#04201c;border:none;border-radius:7px;
+    padding:9px 16px;font-weight:600;font-size:13px;cursor:pointer;font-family:'Inter',sans-serif}
+  button.add:hover{filter:brightness(1.08)}
+  .hint{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);margin-top:6px}
+
+  /* ---- about / build note ---- */
+  .note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:10px;padding:22px 24px;margin-top:8px}
+  .note h3{font-family:'Archivo',sans-serif;font-size:17px;margin-bottom:8px}
+  .note p{color:var(--muted);font-size:14px;max-width:680px}
+  .note p+p{margin-top:10px}
+  .note b{color:var(--text);font-weight:600}
+  .links{display:flex;gap:18px;flex-wrap:wrap;margin-top:16px;
+    font-family:'IBM Plex Mono',monospace;font-size:13px}
+
+  footer{border-top:1px solid var(--line);padding:26px 0 48px;color:var(--muted);
+    font-family:'IBM Plex Mono',monospace;font-size:12px;display:flex;
+    justify-content:space-between;flex-wrap:wrap;gap:10px}
+
+  @media(prefers-reduced-motion:reduce){.pulse{animation:none}*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow"><span class="pulse"></span> Open to work · status: active</div>
+    <h1>The job search,<br><span class="thin">run as a program.</span></h1>
+    <p class="sub">I'm <b>James McConihe</b>, a Senior Technical Program Manager. So I'm managing my own search the way I'd manage anything else — as a pipeline with stages, owners, and next actions. This board is live. Drag a card, add a role, watch the counts move.</p>
+  </header>
+
+  <div class="strip" id="strip">
+    <div class="stat"><div class="n" id="s-total">—</div><div class="l">Active roles</div></div>
+    <div class="stat"><div class="n" id="s-inter">—</div><div class="l">In conversation</div></div>
+    <div class="stat"><div class="n" id="s-hi">—</div><div class="l">High-fit targets</div></div>
+    <div class="stat"><div class="n">15+</div><div class="l">Yrs running programs</div></div>
+  </div>
+
+  <section>
+    <div class="sec-head">
+      <h2>Pipeline board</h2>
+      <span class="meta" id="updated">drag cards between stages →</span>
+    </div>
+
+    <div class="addbar">
+      <input class="co-in" id="in-co" placeholder="Company" maxlength="40">
+      <input class="ro-in" id="in-ro" placeholder="Role" maxlength="50">
+      <select class="fit-in" id="in-fit">
+        <option value="hi">High fit</option>
+        <option value="mid">Medium fit</option>
+        <option value="lo">Exploring</option>
+      </select>
+      <button class="add" id="btn-add">Add role</button>
+    </div>
+    <div class="hint">Saved in your browser only — nothing leaves this page. Reset anytime at the bottom.</div>
+
+    <div class="cols" id="board" style="margin-top:16px"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>About this board</h2></div>
+    <div class="note">
+      <h3>Built by a non-developer, with AI tools.</h3>
+      <p>I don't write production code. I run the programs that ship it. This entire page — the drag-and-drop, the live counters, the local saving — I built with AI coding tools, the same way I argue anyone can in my book <b>AI Made Easy for Parents</b> (#4 in Generative AI on Amazon, featured on NBC Bay Area and KOIT 96.5).</p>
+      <p>The point isn't the code. It's the <b>thinking</b>: a search becomes a pipeline, a pipeline gets stages and a single next action per item, and progress becomes something you can see at a glance. That's the job — on a personal scale.</p>
+      <div class="links">
+        <a href="https://github.com/jamesmcconihe">→ GitHub profile</a>
+        <a href="https://linkedin.com/in/jamesmcconihe">→ LinkedIn</a>
+        <a href="https://a.co/d/07ig4Xku">→ The book on Amazon</a>
+        <a href="mailto:james.mcconihe@gmail.com">→ james.mcconihe@gmail.com</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>James McConihe · Senior TPM · SF Bay Area</span>
+    <span><a href="#" id="reset">reset board to sample</a></span>
+  </footer>
+
+</div>
+
+<script>
+const STAGES=[
+  {id:"target",  name:"Targeting",     color:"#58a6ff"},
+  {id:"applied", name:"Applied",       color:"#d29922"},
+  {id:"convo",   name:"In conversation",color:"#39d3bb"},
+  {id:"final",   name:"Final / offer", color:"#3fb950"},
+];
+const SAMPLE=[
+  {id:1,co:"Sample Co.",ro:"Senior TPM, AI Infra",fit:"hi",stage:"convo"},
+  {id:2,co:"Example Cloud",ro:"Program Manager",fit:"hi",stage:"applied"},
+  {id:3,co:"Demo Systems",ro:"Technical PM",fit:"mid",stage:"target"},
+  {id:4,co:"Placeholder AI",ro:"Staff TPM",fit:"hi",stage:"target"},
+];
+const KEY="pipeline_v1";
+let data=load();
+
+function load(){
+  try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r);}catch(e){}
+  return SAMPLE.slice();
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}}
+function uid(){return Date.now()+Math.floor(Math.random()*999);}
+
+const board=document.getElementById("board");
+function render(){
+  board.innerHTML="";
+  STAGES.forEach(st=>{
+    const items=data.filter(d=>d.stage===st.id);
+    const col=document.createElement("div");
+    col.className="col";col.dataset.stage=st.id;
+    col.innerHTML=`<div class="col-h"><span class="dot" style="background:${st.color}"></span>${st.name}<span class="ct">${items.length}</span></div>`;
+    const body=document.createElement("div");body.className="col-body";
+    if(!items.length){body.innerHTML='<div class="empty">— empty —</div>';}
+    items.forEach(it=>body.appendChild(cardEl(it)));
+    col.appendChild(body);
+    addDropHandlers(col);
+    board.appendChild(col);
+  });
+  stats();save();
+}
+function cardEl(it){
+  const c=document.createElement("div");
+  c.className="card";c.draggable=true;c.dataset.id=it.id;
+  const fitLabel={hi:"HIGH FIT",mid:"MED FIT",lo:"EXPLORING"}[it.fit];
+  c.innerHTML=`<div class="co">${esc(it.co)}</div>
+    <div class="ro">${esc(it.ro)}</div>
+    <div class="row"><span class="fit ${it.fit}">${fitLabel}</span>
+    <button class="x" title="remove">✕</button></div>`;
+  c.querySelector(".x").onclick=e=>{e.stopPropagation();data=data.filter(d=>d.id!=it.id);render();};
+  c.addEventListener("dragstart",e=>{c.classList.add("drag");e.dataTransfer.setData("text/plain",it.id);});
+  c.addEventListener("dragend",()=>c.classList.remove("drag"));
+  return c;
+}
+function addDropHandlers(col){
+  col.addEventListener("dragover",e=>{e.preventDefault();col.classList.add("over");});
+  col.addEventListener("dragleave",()=>col.classList.remove("over"));
+  col.addEventListener("drop",e=>{
+    e.preventDefault();col.classList.remove("over");
+    const id=e.dataTransfer.getData("text/plain");
+    const item=data.find(d=>d.id==id);
+    if(item){item.stage=col.dataset.stage;render();}
+  });
+}
+function stats(){
+  document.getElementById("s-total").textContent=data.length;
+  document.getElementById("s-inter").textContent=data.filter(d=>d.stage==="convo"||d.stage==="final").length;
+  document.getElementById("s-hi").textContent=data.filter(d=>d.fit==="hi").length;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+document.getElementById("btn-add").onclick=()=>{
+  const co=document.getElementById("in-co").value.trim();
+  const ro=document.getElementById("in-ro").value.trim();
+  const fit=document.getElementById("in-fit").value;
+  if(!co||!ro){document.getElementById("in-co").focus();return;}
+  data.push({id:uid(),co,ro,fit,stage:"target"});
+  document.getElementById("in-co").value="";
+  document.getElementById("in-ro").value="";
+  document.getElementById("in-co").focus();
+  render();
+};
+document.getElementById("in-ro").addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("btn-add").click();});
+document.getElementById("reset").onclick=e=>{e.preventDefault();data=SAMPLE.slice();render();};
+
+render();
+</script>
+</body>
+</html>
